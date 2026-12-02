@@ -4,14 +4,14 @@
 import { h, icon, iconButton, emptyState, confirmDialog, choiceDialog, toast, guard } from '../ui.js';
 import { Sessions } from '../db.js';
 import { deleteSession, plural } from '../model.js';
-import { isFinished, countDoneSets, sessionVolume } from '../stats.js';
+import { isFinished, countDoneSets, sessionVolume, recordsBySession } from '../stats.js';
 import { parseISODate, formatInt, formatDuration } from '../util.js';
 import { navigate, refresh } from '../router.js';
 
 const monthFmt = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 const weekdayFmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
 
-function sessionRow(s) {
+function sessionRow(s, recordCount) {
   const date = parseISODate(s.date);
   const sets = countDoneSets(s);
   const volume = sessionVolume(s);
@@ -51,9 +51,14 @@ function sessionRow(s) {
       ),
       h('div', { class: 'list-item-main' },
         h('div', { class: 'list-item-title', text: s.templateName || 'Training' }),
-        h('div', { class: 'list-item-sub', text: sub }),
+        h('div', { class: 'list-item-sub wrap', text: sub }),
         s.note && h('div', { class: 'list-item-note', text: s.note }),
       ),
+      recordCount > 0 && h('span', {
+        class: 'pr-count',
+        title: `${recordCount} ${recordCount === 1 ? 'neuer Bestwert' : 'neue Bestwerte'}`,
+        'aria-label': `${recordCount} ${recordCount === 1 ? 'neuer Bestwert' : 'neue Bestwerte'}`,
+      }, icon('star'), h('span', { text: String(recordCount) })),
     ),
     iconButton('more', `Aktionen für ${s.templateName || 'Training'} am ${date.toLocaleDateString('de-DE')}`, menu),
   );
@@ -71,6 +76,7 @@ export async function render() {
     };
   }
 
+  const records = recordsBySession(all);
   const groups = new Map();
   for (const s of finished) {
     const key = s.date.slice(0, 7);
@@ -86,7 +92,7 @@ export async function render() {
     ),
     [...groups.entries()].map(([key, list]) => [
       h('h2', { class: 'section-title', text: `${monthFmt.format(parseISODate(`${key}-01`))} · ${list.length}` }),
-      h('div', { class: 'list' }, list.map(sessionRow)),
+      h('div', { class: 'list' }, list.map((s) => sessionRow(s, records.get(s.id)?.length ?? 0))),
     ]),
   );
 

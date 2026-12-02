@@ -1038,6 +1038,40 @@ a.list-item:active { background: var(--surface-2); }
 }
 
 .chip.undone { background: none; box-shadow: inset 0 0 0 1px var(--surface-3); color: var(--faint); font-weight: 400; }
+.chip.pr { background: var(--gold); color: #2a1d00; }
+
+.hist-entry.has-record { box-shadow: inset 3px 0 0 var(--gold); }
+.hist-entry.has-record:disabled { box-shadow: inset 3px 0 0 var(--gold), inset 0 0 0 1px var(--accent); }
+
+.hist-entry-record {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.hist-entry-record .icon { width: 14px; height: 14px; fill: currentColor; stroke-width: 1.5; }
+
+/* Bestwert-Zähler in der Verlaufsliste */
+.pr-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px 3px 7px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pr-count .icon { width: 15px; height: 15px; fill: currentColor; stroke-width: 1.5; }
+
+.record-banner { margin-bottom: 12px; }
 
 /* ---------- Bestwert-Markierung im Training ---------- */
 
@@ -1067,6 +1101,66 @@ a.list-item:active { background: var(--surface-2); }
   line-height: 1;
   color: var(--gold);
 }
+
+/* ---------- Abschluss-Fenster & Bestwert-Karte ---------- */
+
+.summary-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.summary-head h2 { margin: 0; }
+
+.summary-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.summary-check .icon { stroke-width: 3; }
+.summary-meta { margin-top: 2px; font-size: 14px; color: var(--muted); }
+.summary-none { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
+
+.record-card {
+  padding: 12px 14px 6px;
+  border: 1px solid rgba(244, 183, 64, 0.35);
+  border-radius: var(--radius);
+  background: var(--gold-soft);
+}
+
+.record-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.record-card-head .icon { width: 20px; height: 20px; fill: currentColor; stroke-width: 1.5; }
+
+.record-list { margin: 0; padding: 0; list-style: none; }
+.record-item { padding: 8px 0; border-top: 1px solid rgba(244, 183, 64, 0.18); }
+.record-item:first-child { border-top: 0; }
+.record-name { font-weight: 650; }
+
+.record-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; }
+.record-value { font-size: 17px; font-weight: 700; }
+
+.record-delta {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #2a1d00;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.record-prev { margin-top: 2px; font-size: 13px; color: var(--muted); }
 
 /* ---------- Fortschritt ---------- */
 

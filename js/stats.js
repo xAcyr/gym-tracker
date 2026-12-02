@@ -162,43 +162,154 @@ export function trend(points, metricKey) {
 
 // ---------- Bestwerte (für die Markierung im Training) ----------
 
+const emptyBests = () => ({ count: 0, heaviest: null, e1rm: null, maxReps: null });
+
+/** Bisherige Höchstwerte um die Kennzahlen einer weiteren Einheit ergänzen. */
+function addToBests(bests, m) {
+  bests.count += 1;
+  bests.maxReps = Math.max(bests.maxReps ?? 0, m.maxReps);
+  if (m.heaviest != null) bests.heaviest = Math.max(bests.heaviest ?? 0, m.heaviest);
+  if (m.e1rm != null) bests.e1rm = Math.max(bests.e1rm ?? 0, m.e1rm);
+}
+
 /** Bisherige Höchstwerte aus abgeschlossenen Einheiten VOR `current`. */
 export function bestsBefore(exerciseId, sessionsAsc, current) {
-  const prev = { count: 0, heaviest: null, e1rm: null, maxReps: null };
+  const prev = emptyBests();
   for (const s of sessionsAsc) {
     if (!isFinished(s) || s.id === current.id || compareSessions(s, current) >= 0) continue;
     const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
     const m = entry && entryMetrics(entry.sets);
-    if (!m) continue;
-    prev.count += 1;
-    prev.maxReps = Math.max(prev.maxReps ?? 0, m.maxReps);
-    if (m.heaviest != null) prev.heaviest = Math.max(prev.heaviest ?? 0, m.heaviest);
-    if (m.e1rm != null) prev.e1rm = Math.max(prev.e1rm ?? 0, m.e1rm);
+    if (m) addToBests(prev, m);
   }
   return prev;
 }
 
 /**
- * Welche Sätze (Index) sind neue Bestwerte gegenüber `prev`?
- * Mit Gewicht: schwerster Satz und/oder bestes 1RM. Ohne Gewicht: meiste Wiederholungen.
- * Beim allerersten Mal wird nichts markiert.
+ * Welche Rekorde stellen diese Sätze gegenüber `prev` auf?
+ * Mit Gewicht: höchstes Gewicht und/oder bestes 1RM. Ohne Gewicht: meiste Wiederholungen.
+ * Beim allerersten Mal einer Übung gibt es keine Rekorde (nichts zum Vergleichen).
+ * Liefert { weight, e1rm, reps } – jeweils { index, set, value, previous } oder null.
  */
-export function prSetIndexes(sets, prev) {
-  const marks = new Set();
-  if (!prev || prev.count === 0) return marks;
+export function findRecords(sets, prev) {
+  const out = { weight: null, e1rm: null, reps: null };
+  if (!prev || prev.count === 0) return out;
   const eps = 1e-9;
-  const counted = sets.map((s, i) => ({ s, i })).filter(({ s }) => s.done && s.reps != null && s.reps > 0);
-  const weighted = counted.filter(({ s }) => isWeightedSet(s));
+  const counted = sets.map((set, index) => ({ set, index })).filter(({ set }) => set.done && set.reps != null && set.reps > 0);
+  const weighted = counted.filter(({ set }) => isWeightedSet(set));
+
   if (weighted.length) {
-    const top = weighted.reduce((a, b) => (b.s.weight > a.s.weight ? b : a));
-    if (prev.heaviest != null && top.s.weight > prev.heaviest + eps) marks.add(top.i);
-    const topE = weighted.reduce((a, b) => (epley(b.s.weight, b.s.reps) > epley(a.s.weight, a.s.reps) ? b : a));
-    if (prev.e1rm != null && epley(topE.s.weight, topE.s.reps) > prev.e1rm + eps) marks.add(topE.i);
+    // gleiche Regel wie entryMetrics: schwerster Satz, bei Gleichstand der mit mehr Wdh.
+    const top = weighted.reduce((a, b) => (b.set.weight > a.set.weight || (b.set.weight === a.set.weight && b.set.reps > a.set.reps) ? b : a));
+    if (prev.heaviest != null && top.set.weight > prev.heaviest + eps) {
+      out.weight = { ...top, value: top.set.weight, previous: prev.heaviest };
+    }
+    const e1 = (x) => epley(x.set.weight, x.set.reps);
+    const topE = weighted.reduce((a, b) => (e1(b) > e1(a) ? b : a));
+    if (prev.e1rm != null && e1(topE) > prev.e1rm + eps) {
+      out.e1rm = { ...topE, value: e1(topE), previous: prev.e1rm };
+    }
   } else if (counted.length) {
-    const top = counted.reduce((a, b) => (b.s.reps > a.s.reps ? b : a));
-    if (prev.maxReps != null && top.s.reps > prev.maxReps) marks.add(top.i);
+    const top = counted.reduce((a, b) => (b.set.reps > a.set.reps ? b : a));
+    if (prev.maxReps != null && top.set.reps > prev.maxReps) {
+      out.reps = { ...top, value: top.set.reps, previous: prev.maxReps };
+    }
   }
-  return marks;
+  return out;
+}
+
+/** Indizes der Rekord-Sätze (für die Sterne an den Sätzen). */
+export function prSetIndexes(sets, prev) {
+  const r = findRecords(sets, prev);
+  return new Set([r.weight, r.e1rm, r.reps].filter(Boolean).map((x) => x.index));
+}
+
+/**
+ * Der aussagekräftigste Rekord einer Übung (für Zusammenfassung und Verlauf):
+ * höheres Gewicht vor besserem 1RM; ohne Gewicht mehr Wiederholungen. Oder null.
+ * { kind: 'weight' | 'e1rm' | 'reps', set, value, previous, delta, indexes }
+ */
+export function entryRecord(sets, prev) {
+  const r = findRecords(sets, prev);
+  const main = r.weight ? { kind: 'weight', ...r.weight } : r.e1rm ? { kind: 'e1rm', ...r.e1rm } : r.reps ? { kind: 'reps', ...r.reps } : null;
+  if (!main) return null;
+  return {
+    kind: main.kind,
+    set: main.set,
+    value: main.value,
+    previous: main.previous,
+    delta: main.value - main.previous,
+    indexes: new Set([r.weight, r.e1rm, r.reps].filter(Boolean).map((x) => x.index)),
+  };
+}
+
+/** Rekorde einer Einheit gegenüber allen früheren: [{ exerciseId, record }]. */
+export function sessionRecords(session, sessionsAsc) {
+  return session.exercises
+    .map((e) => ({ exerciseId: e.exerciseId, record: entryRecord(e.sets, bestsBefore(e.exerciseId, sessionsAsc, session)) }))
+    .filter((x) => x.record);
+}
+
+/**
+ * Rekorde für den ganzen Verlauf in einem Durchgang (chronologisch, jeweils gegenüber allen
+ * früheren Einheiten). Liefert Map(sessionId → [{ exerciseId, record }]) – nur Einheiten mit Rekord.
+ */
+export function recordsBySession(sessionsAsc) {
+  const bests = new Map();
+  const out = new Map();
+  for (const s of sessionsAsc) {
+    if (!isFinished(s)) continue;
+    const found = [];
+    const metrics = [];
+    for (const e of s.exercises) {
+      const prev = bests.get(e.exerciseId) || emptyBests();
+      const record = entryRecord(e.sets, prev);
+      if (record) found.push({ exerciseId: e.exerciseId, record });
+      const m = entryMetrics(e.sets);
+      if (m) metrics.push([e.exerciseId, m]);
+    }
+    // erst nach der Einheit übernehmen (zwei Einträge derselben Übung zählen nicht gegeneinander)
+    for (const [id, m] of metrics) {
+      if (!bests.has(id)) bests.set(id, emptyBests());
+      addToBests(bests.get(id), m);
+    }
+    if (found.length) out.set(s.id, found);
+  }
+  return out;
+}
+
+/**
+ * Text für einen Rekord:
+ *   weight → { title: 'Höchstes Gewicht', value: '77,5 kg × 5', delta: '+5 kg', previous: 'vorher 72,5 kg' }
+ *   e1rm   → { title: '1RM geschätzt', value: '≈ 90,4 kg (67,5 × 10)', delta: '+4,9 kg', previous: 'vorher 85,5 kg' }
+ *   reps   → { title: 'Meiste Wiederholungen', value: '13 Wdh.', delta: '+1 Wdh.', previous: 'vorher 12' }
+ */
+export function formatRecord(record) {
+  if (record.kind === 'weight') {
+    return {
+      title: 'Höchstes Gewicht',
+      value: `${formatNum(record.value)} kg × ${formatNum(record.set.reps)}`,
+      delta: `+${formatNum(record.delta)} kg`,
+      previous: `vorher ${formatNum(record.previous)} kg`,
+    };
+  }
+  if (record.kind === 'e1rm') {
+    // sehr kleine Verbesserungen nicht als "+0 kg" anzeigen
+    const delta = record.delta < 0.05
+      ? record.delta.toLocaleString('de-DE', { maximumFractionDigits: 2 })
+      : formatOne(record.delta);
+    return {
+      title: '1RM geschätzt',
+      value: `≈ ${formatOne(record.value)} kg (${formatSet(record.set)})`,
+      delta: `+${delta} kg`,
+      previous: `vorher ${formatOne(record.previous)} kg`,
+    };
+  }
+  return {
+    title: 'Meiste Wiederholungen',
+    value: `${formatNum(record.value)} Wdh.`,
+    delta: `+${formatNum(record.delta)} Wdh.`,
+    previous: `vorher ${formatNum(record.previous)}`,
+  };
 }
 
 /** Anzahl abgehakter Sätze einer Einheit. */

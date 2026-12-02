@@ -37,8 +37,10 @@ node tools/serve.mjs --pages
 ```
 
 → <http://localhost:8090/gym-tracker/>
-Hinweis: Der Service Worker cacht alle Dateien. Änderungen erscheinen erst nach einer
-Versionserhöhung – oder in den DevTools unter Application → Service Workers „Update on reload“ aktivieren.
+
+Auf dem Entwicklungsserver (Port 8080) holt der Service Worker immer zuerst die frischen Dateien –
+Änderungen sind nach einem Neuladen (F5) sichtbar. Der `--pages`-Modus verhält sich dagegen wie
+die echte Seite (Cache-First): Änderungen erscheinen dort erst nach einer Versionserhöhung.
 
 ## Neue Version veröffentlichen
 

@@ -1,4 +1,4 @@
-﻿// Service Worker: macht die App offline-fähig (Cache-First).
+// Service Worker: macht die App offline-fähig (Cache-First).
 //
 // UPDATE VERÖFFENTLICHEN:
 //   1. VERSION hier erhöhen (und APP_VERSION in js/config.js auf denselben Wert).
@@ -7,7 +7,7 @@
 // Der Browser erkennt die geänderte sw.js, lädt alle Dateien in einen neuen Cache und
 // die App zeigt "Neue Version verfügbar". Alte Caches werden danach gelöscht.
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = `gym-tracker-${VERSION}`;
 
 const ASSETS = [
@@ -30,6 +30,7 @@ const ASSETS = [
   'js/util.js',
   'js/sheets/exercise.js',
   'js/sheets/picker.js',
+  'js/sheets/summary.js',
   'js/views/exercises.js',
   'js/views/history.js',
   'js/views/home.js',
@@ -69,6 +70,22 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// Entwicklungsserver (node tools/serve.mjs → localhost:8080): immer zuerst frische Dateien,
+// der Cache dient nur als Rückfall ohne Netz. Überall sonst (GitHub Pages): Cache-First.
+const DEV = self.location.hostname === 'localhost' && self.location.port === '8080';
+
+async function networkFirst(request, cache) {
+  try {
+    const response = await fetch(request, { cache: 'no-store' });
+    if (response.ok && response.type === 'basic') cache.put(request, response.clone());
+    return response;
+  } catch (err) {
+    const cached = await cache.match(request.mode === 'navigate' ? 'index.html' : request, { ignoreSearch: true });
+    if (cached) return cached;
+    throw err;
+  }
+}
+
 // Anfragen: zuerst aus dem Cache, sonst aus dem Netz (und dann für später merken).
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -78,6 +95,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    if (DEV) return networkFirst(request, cache);
 
     // Seitenaufrufe (auch mit ?parametern) bekommen immer die App-Hülle.
     if (request.mode === 'navigate') {

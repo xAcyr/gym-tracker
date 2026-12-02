@@ -4,7 +4,7 @@
 import { h, icon, iconButton, openSheet, confirmDialog, toast } from '../ui.js';
 import { Exercises, Sessions } from '../db.js';
 import { cleanName, findByName, exerciseUsage, deleteExercise, plural } from '../model.js';
-import { isFinished, formatSet } from '../stats.js';
+import { isFinished, formatSet, recordsBySession, formatRecord } from '../stats.js';
 import { formatDateLong } from '../util.js';
 
 const HISTORY_PAGE = 15;
@@ -36,6 +36,10 @@ export async function openExerciseSheet(exerciseId, {
   const past = sessions
     .filter((s) => isFinished(s) && s.exercises.some((e) => e.exerciseId === exerciseId))
     .reverse();
+  // Rekord dieser Übung je Einheit (zum Zeitpunkt der Einheit)
+  const allRecords = recordsBySession(sessions);
+  const recordOf = (sessionId) => allRecords.get(sessionId)?.find((r) => r.exerciseId === exerciseId)?.record ?? null;
+  const recordCount = past.filter((s) => recordOf(s.id)).length;
 
   const result = await openSheet((close) => {
     const title = h('h2', { text: current.name });
@@ -101,9 +105,11 @@ export async function openExerciseSheet(exerciseId, {
     function historyItem(s) {
       const e = s.exercises.find((x) => x.exerciseId === exerciseId);
       const isCurrent = s.id === currentSessionId;
+      const record = recordOf(s.id);
+      const f = record && formatRecord(record);
       return h('button', {
         type: 'button',
-        class: `hist-entry${isCurrent ? ' current' : ''}`,
+        class: `hist-entry${isCurrent ? ' current' : ''}${record ? ' has-record' : ''}`,
         disabled: isCurrent,
         onclick: () => close({ navigate: `#/verlauf/${s.id}` }),
       },
@@ -111,7 +117,14 @@ export async function openExerciseSheet(exerciseId, {
         h('span', { class: 'hist-entry-date', text: formatDateLong(s.date) }),
         h('span', { class: 'hist-entry-tpl', text: isCurrent ? 'dieses Training' : (s.templateName || 'Training') }),
       ),
-      h('div', { class: 'chips' }, e.sets.map((set) => h('span', { class: `chip${set.done ? '' : ' undone'}`, text: formatSet(set) }))),
+      h('div', { class: 'chips' }, e.sets.map((set, i) => {
+        const isRecord = record?.indexes.has(i);
+        return h('span', {
+          class: `chip${set.done ? '' : ' undone'}${isRecord ? ' pr' : ''}`,
+          title: isRecord ? 'Bestwert' : null,
+        }, isRecord && '★ ', formatSet(set));
+      })),
+      f && h('p', { class: 'hist-entry-record' }, icon('star'), h('span', { text: `${f.title}: ${f.delta} · ${f.previous}` })),
       e.note && h('p', { class: 'hist-entry-note', text: e.note }));
     }
 
@@ -169,7 +182,12 @@ export async function openExerciseSheet(exerciseId, {
           nameInput,
           nameHint,
         ),
-        h('h3', { class: 'section-title', text: past.length ? `Bisherige Sätze · ${plural(past.length, 'Training', 'Trainings')}` : 'Bisherige Sätze' }),
+        h('h3', {
+          class: 'section-title',
+          text: past.length
+            ? `Bisherige Sätze · ${plural(past.length, 'Training', 'Trainings')}${recordCount ? ` · ★ ${recordCount}× Bestwert` : ''}`
+            : 'Bisherige Sätze',
+        }),
         past.length
           ? [historyList, moreBtn]
           : h('p', { class: 'muted small', text: 'Noch keine abgeschlossenen Trainings mit dieser Übung.' }),

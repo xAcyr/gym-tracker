@@ -8,12 +8,15 @@ import {
 } from '../ui.js';
 import { Sessions, Exercises, Templates } from '../db.js';
 import {
-  getActiveSession, newEntry, exerciseListChanged, templateFromSession, finishSession, deleteSession, plural, DEFAULT_SETS,
+  getActiveSession, newEntry, exerciseListChanged, templateFromSession, finishSession, deleteSession, DEFAULT_SETS,
 } from '../model.js';
-import { lastPerformance, formatSets, isFinished, bestsBefore, prSetIndexes } from '../stats.js';
+import {
+  lastPerformance, formatSets, isFinished, bestsBefore, prSetIndexes, sessionRecords,
+} from '../stats.js';
 import { parseNum, formatNum, formatDateLong, formatDateShort, formatDuration, todayISO } from '../util.js';
 import { pickExercises } from '../sheets/picker.js';
 import { openExerciseSheet } from '../sheets/exercise.js';
+import { openSummarySheet, recordCard } from '../sheets/summary.js';
 import { refresh } from '../router.js';
 
 export async function render({ params: [id] }) {
@@ -49,6 +52,27 @@ export async function render({ params: [id] }) {
     if (!saveFailed) toast(`Speichern fehlgeschlagen: ${err.message}`, { duration: 6000 });
     saveFailed = true;
   });
+
+  // ---------- Bestwerte dieser Einheit (nur im Verlauf) ----------
+  const recordBanner = isHistory ? h('div', { class: 'record-banner' }) : null;
+  let bannerTimer = null;
+
+  function renderRecordBanner() {
+    if (!recordBanner) return;
+    const records = sessionRecords(session, history);
+    const n = records.length;
+    recordBanner.replaceChildren(...(n
+      ? [recordCard(records, nameOf, { title: `${n} ${n === 1 ? 'neuer Bestwert' : 'neue Bestwerte'} in dieser Einheit` })]
+      : []));
+    recordBanner.classList.toggle('hidden', n === 0);
+  }
+
+  // Beim Bearbeiten nachziehen (gebündelt, falls mehrere Karten gleichzeitig melden)
+  function updateRecordBanner() {
+    if (!recordBanner) return;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(renderRecordBanner, 60);
+  }
 
   // ---------- Übungskarten ----------
   const cardsEl = h('div', { class: 'ex-cards' });
@@ -94,6 +118,7 @@ export async function render({ params: [id] }) {
         row.querySelector('.set-num').setAttribute('aria-label', `Satz ${i + 1}${marks.has(i) ? ' (neuer Bestwert)' : ''}: Optionen`);
       });
       prBadge.classList.toggle('hidden', marks.size === 0);
+      updateRecordBanner();
     };
     rows = entry.sets.map((set, i) => setRow(entry, set, i, updateMarks));
 
@@ -373,15 +398,15 @@ export async function render({ params: [id] }) {
       if (answer) updatedTemplate = templateFromSession(template, session);
     }
 
-    const prCount = session.exercises.filter((e) => prSetIndexes(e.sets, bestsBefore(e.exerciseId, history, session)).size > 0).length;
     await finishSession(session, updatedTemplate);
-    const sets = session.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
-    toast([
-      'Training gespeichert',
-      plural(sets, 'Satz', 'Sätze'),
-      prCount && `${prCount} ${prCount === 1 ? 'neuer Bestwert' : 'neue Bestwerte'}`,
-      updatedTemplate && 'Vorlage aktualisiert',
-    ].filter(Boolean).join(' · '), { duration: 4000 });
+    // Zusammenfassung mit allen neuen Bestwerten. Die Einheit ist bereits gespeichert –
+    // wird die App jetzt geschlossen, geht nichts verloren.
+    await openSummarySheet({
+      session,
+      records: sessionRecords(session, history),
+      nameOf,
+      templateUpdated: !!updatedTemplate,
+    });
     replaceRoute('#/');
   });
 
@@ -453,9 +478,11 @@ export async function render({ params: [id] }) {
   });
 
   renderCards();
+  renderRecordBanner();
 
   const content = h('div', { class: `session-view${isHistory ? '' : ' has-finish-bar'}` },
     metaLine,
+    recordBanner,
     emptyHint,
     cardsEl,
     h('div', { class: 'session-actions' },
@@ -475,6 +502,6 @@ export async function render({ params: [id] }) {
     back: isHistory ? '#/verlauf' : null,
     actions: [iconButton('more', 'Weitere Aktionen', menu)],
     content,
-    cleanup: () => clearInterval(timer),
+    cleanup: () => { clearInterval(timer); clearTimeout(bannerTimer); },
   };
 }
