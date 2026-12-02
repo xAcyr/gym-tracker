@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gym-tracker",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/serve.mjs"],
+      "port": 8080
+    },
+    {
+      "name": "gym-tracker-pages",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/serve.mjs", "--pages"],
+      "port": 8090
+    }
+  ]
+}

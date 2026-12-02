@@ -1,0 +1,11 @@
+# Betriebssystem / OneDrive
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Lokale Editor- und Claude-Einstellungen
+.vscode/
+.claude/settings.local.json
+
+# Eigene Backups nie versehentlich veröffentlichen
+gym-tracker-backup-*.json
